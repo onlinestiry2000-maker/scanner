@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lector de Precios - Storeproductos</title>
-  <script src="https://unpkg.com/html5-qrcode"></script>`n  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 16px; background: #f3f4f6; color: #1f2937; }
@@ -207,7 +208,6 @@
     getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  // Configuración de Firebase (Storeproductos)
   const firebaseConfig = {
     apiKey: "AIzaSyDUWw_kqBAKFU77QCfl4ggGijt6jVbsWfE",
     authDomain: "storeproductos-fc69c.firebaseapp.com",
@@ -230,6 +230,7 @@
 
   const btnVerPrecio = document.getElementById('btn-ver-precio');
   const btnDataMatrix = document.getElementById('btn-datamatrix');
+  const inputOcrCamara = document.getElementById('input-ocr-camara');
   const grupoBotones = document.getElementById('grupo-botones');
   const btnAbrirCam = document.getElementById('btn-abrir-camara');
   const btnCerrarCam = document.getElementById('btn-cerrar-camara');
@@ -240,7 +241,6 @@
   const inputNombre = document.getElementById('input-nombre');
   const inputPrecio = document.getElementById('input-precio');
 
-  // Sincronización en tiempo real con Firebase
   onSnapshot(colRef, (snapshot) => {
     productos = {};
     snapshot.forEach((documento) => {
@@ -316,31 +316,16 @@
       scanner = new Html5Qrcode('reader');
     }
 
-    // Configuración optimizada según el tipo de código
-    const config = modoEscaneo === 'datamatrix'
-      ? {
-          fps: 15,
-          qrbox: { width: 220, height: 220 },
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.DATA_MATRIX,
-            Html5QrcodeSupportedFormats.QR_CODE
-          ]
-        }
-      : {
-          fps: 10,
-          qrbox: { width: 250, height: 150 }
-        };
-
     try {
       await scanner.start(
         { facingMode: 'environment' },
-        config,
+        { fps: 10, qrbox: { width: 250, height: 150 } },
         alDetectarCodigo,
         () => {}
       );
       camaraActiva = true;
     } catch (err) {
-      alert('No se pudo abrir la cámara. Asegúrate de usar HTTPS y aceptar el permiso.');
+      alert('No se pudo abrir la cámara. Asegúrate de usar HTTPS (Netlify) y aceptar el permiso.');
       console.error(err);
       cerrarCamara();
     }
@@ -479,10 +464,7 @@
     }
   }
 
-  btnVerPrecio.addEventListener('click', () => { modoEscaneo = 'verprecio'; abrirCamara(); });
-  btnAbrirCam.addEventListener('click', () => { modoEscaneo = 'agregar'; abrirCamara(); });
-    const inputOcrCamara = document.getElementById('input-ocr-camara');
-
+  // Botón azul: toma foto y lee los números impresos debajo del código
   btnDataMatrix.addEventListener('click', () => {
     inputOcrCamara.value = '';
     inputOcrCamara.click();
@@ -501,7 +483,6 @@
         tessedit_char_whitelist: '0123456789'
       });
 
-      // Extrae el bloque de números más largo (ej: 200119304)
       const numeros = text.match(/\d{5,}/g);
       if (numeros && numeros.length > 0) {
         modoEscaneo = 'agregar';
@@ -520,6 +501,9 @@
       btnDataMatrix.textContent = textoOriginal;
     }
   });
+
+  btnVerPrecio.addEventListener('click', () => { modoEscaneo = 'verprecio'; abrirCamara(); });
+  btnAbrirCam.addEventListener('click', () => { modoEscaneo = 'agregar'; abrirCamara(); });
   btnCerrarCam.addEventListener('click', cerrarCamara);
   document.getElementById('btn-guardar').addEventListener('click', guardarProducto);
   document.getElementById('btn-escanear-otro').addEventListener('click', abrirCamara);
