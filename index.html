@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -64,9 +64,10 @@
       font-weight: 600;
       cursor: pointer;
     }
-    .acciones { display: flex; gap: 8px; margin-bottom: 10px; }
+    .acciones { display: flex; gap: 8px; margin-bottom: 8px; }
     .btn-ver-precio { background: #059669; color: #fff; margin-bottom: 0; }
     .btn-escanear { background: #111827; color: #fff; margin-bottom: 0; }
+    .btn-datamatrix { background: #2563eb; color: #fff; margin-bottom: 10px; }
     .btn-cerrar-cam { background: #ef4444; color: #fff; margin-bottom: 8px; }
     .btn-primary { background: #059669; color: #fff; margin-top: 12px; }
     .btn-secondary { background: #e5e7eb; color: #111827; margin-top: 8px; }
@@ -158,11 +159,15 @@
     <input type="text" id="input-buscar" placeholder="Buscar por nombre o código...">
   </div>
 
-  <!-- Botones principales: Ver precio y Agregar Producto -->
-  <div class="acciones" id="grupo-botones">
-    <button class="btn-ver-precio" id="btn-ver-precio">Ver precio</button>
-    <button class="btn-escanear" id="btn-abrir-camara">Agregar Producto</button>
+  <!-- Botones principales -->
+  <div id="grupo-botones">
+    <div class="acciones">
+      <button class="btn-ver-precio" id="btn-ver-precio">Ver precio</button>
+      <button class="btn-escanear" id="btn-abrir-camara">Agregar Producto</button>
+    </div>
+    <button class="btn-datamatrix" id="btn-datamatrix">Escanear Data Matrix</button>
   </div>
+
   <button class="btn-cerrar-cam oculto" id="btn-cerrar-camara">✖ Cerrar cámara</button>
 
   <!-- Visor de la cámara (inicia cerrado) -->
@@ -223,6 +228,7 @@
   let modoEscaneo = 'agregar';
 
   const btnVerPrecio = document.getElementById('btn-ver-precio');
+  const btnDataMatrix = document.getElementById('btn-datamatrix');
   const grupoBotones = document.getElementById('grupo-botones');
   const btnAbrirCam = document.getElementById('btn-abrir-camara');
   const btnCerrarCam = document.getElementById('btn-cerrar-camara');
@@ -309,10 +315,25 @@
       scanner = new Html5Qrcode('reader');
     }
 
+    // Configuración optimizada según el tipo de código
+    const config = modoEscaneo === 'datamatrix'
+      ? {
+          fps: 15,
+          qrbox: { width: 220, height: 220 },
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.DATA_MATRIX,
+            Html5QrcodeSupportedFormats.QR_CODE
+          ]
+        }
+      : {
+          fps: 10,
+          qrbox: { width: 250, height: 150 }
+        };
+
     try {
       await scanner.start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 150 } },
+        config,
         alDetectarCodigo,
         () => {}
       );
@@ -459,6 +480,7 @@
 
   btnVerPrecio.addEventListener('click', () => { modoEscaneo = 'verprecio'; abrirCamara(); });
   btnAbrirCam.addEventListener('click', () => { modoEscaneo = 'agregar'; abrirCamara(); });
+  btnDataMatrix.addEventListener('click', () => { modoEscaneo = 'datamatrix'; abrirCamara(); });
   btnCerrarCam.addEventListener('click', cerrarCamara);
   document.getElementById('btn-guardar').addEventListener('click', guardarProducto);
   document.getElementById('btn-escanear-otro').addEventListener('click', abrirCamara);
