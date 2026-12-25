@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lector de Precios - Storeproductos</title>
-  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>`n  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 16px; background: #f3f4f6; color: #1f2937; }
@@ -165,10 +165,11 @@
       <button class="btn-ver-precio" id="btn-ver-precio">Ver precio</button>
       <button class="btn-escanear" id="btn-abrir-camara">Agregar Producto</button>
     </div>
-    <button class="btn-datamatrix" id="btn-datamatrix">Escanear Data Matrix</button>
+    <button class="btn-datamatrix" id="btn-datamatrix">Foto a números de etiqueta</button>
   </div>
 
   <button class="btn-cerrar-cam oculto" id="btn-cerrar-camara">✖ Cerrar cámara</button>
+  <input type="file" id="input-ocr-camara" accept="image/*" capture="environment" class="oculto">
 
   <!-- Visor de la cámara (inicia cerrado) -->
   <div id="reader" class="oculto"></div>
@@ -480,7 +481,45 @@
 
   btnVerPrecio.addEventListener('click', () => { modoEscaneo = 'verprecio'; abrirCamara(); });
   btnAbrirCam.addEventListener('click', () => { modoEscaneo = 'agregar'; abrirCamara(); });
-  btnDataMatrix.addEventListener('click', () => { modoEscaneo = 'datamatrix'; abrirCamara(); });
+    const inputOcrCamara = document.getElementById('input-ocr-camara');
+
+  btnDataMatrix.addEventListener('click', () => {
+    inputOcrCamara.value = '';
+    inputOcrCamara.click();
+  });
+
+  inputOcrCamara.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const textoOriginal = btnDataMatrix.textContent;
+    btnDataMatrix.disabled = true;
+    btnDataMatrix.textContent = 'Leyendo números...';
+
+    try {
+      const { data: { text } } = await Tesseract.recognize(file, 'eng', {
+        tessedit_char_whitelist: '0123456789'
+      });
+
+      // Extrae el bloque de números más largo (ej: 200119304)
+      const numeros = text.match(/\d{5,}/g);
+      if (numeros && numeros.length > 0) {
+        modoEscaneo = 'agregar';
+        await alDetectarCodigo(numeros[0]);
+      } else {
+        const manual = prompt('No se pudo leer con claridad. Escribe los números:');
+        if (manual && manual.trim()) {
+          modoEscaneo = 'agregar';
+          await alDetectarCodigo(manual.trim());
+        }
+      }
+    } catch (err) {
+      alert('Error al leer la imagen: ' + err.message);
+    } finally {
+      btnDataMatrix.disabled = false;
+      btnDataMatrix.textContent = textoOriginal;
+    }
+  });
   btnCerrarCam.addEventListener('click', cerrarCamara);
   document.getElementById('btn-guardar').addEventListener('click', guardarProducto);
   document.getElementById('btn-escanear-otro').addEventListener('click', abrirCamara);
