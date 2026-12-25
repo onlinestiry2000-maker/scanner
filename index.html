@@ -90,7 +90,7 @@
       font-size: 0.8rem;
     }
 
-    /* Visor y tarjetas */
+    /* Visores de cámara */
     #reader {
       width: 100%;
       border-radius: 14px;
@@ -99,6 +99,43 @@
       box-shadow: 0 4px 12px rgba(0,0,0,0.12);
       margin-bottom: 12px;
     }
+    #lector-numeros {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #000;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+      margin-bottom: 12px;
+    }
+    #video-ocr {
+      width: 100%;
+      display: block;
+    }
+    .marco-ocr {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 75%;
+      height: 55px;
+      border: 3px solid #2563eb;
+      border-radius: 8px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    #estado-ocr {
+      position: absolute;
+      bottom: 10px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+    }
+
+    /* Tarjetas y formularios */
     .card {
       background: #fff;
       border-radius: 14px;
@@ -166,14 +203,21 @@
       <button class="btn-ver-precio" id="btn-ver-precio">Ver precio</button>
       <button class="btn-escanear" id="btn-abrir-camara">Agregar Producto</button>
     </div>
-    <button class="btn-datamatrix" id="btn-datamatrix">Foto a números de etiqueta</button>
+    <button class="btn-datamatrix" id="btn-datamatrix">Escanear números en vivo</button>
   </div>
 
   <button class="btn-cerrar-cam oculto" id="btn-cerrar-camara">✖ Cerrar cámara</button>
-  <input type="file" id="input-ocr-camara" accept="image/*" capture="environment" class="oculto">
 
-  <!-- Visor de la cámara (inicia cerrado) -->
+  <!-- Visor de cámara normal (códigos de barras / QR) -->
   <div id="reader" class="oculto"></div>
+
+  <!-- Visor en vivo para leer números sin tomar foto -->
+  <div id="lector-numeros" class="oculto">
+    <video id="video-ocr" autoplay playsinline></video>
+    <div class="marco-ocr"></div>
+    <div id="estado-ocr">Apunta el recuadro azul a los números...</div>
+  </div>
+  <canvas id="canvas-ocr" class="oculto"></canvas>
 
   <!-- Aviso de confirmación -->
   <div id="aviso-ok" class="aviso-ok oculto">✅ Guardado exitoso</div>
@@ -228,13 +272,21 @@
   let camaraActiva = false;
   let modoEscaneo = 'agregar';
 
+  // Variables para el escáner en vivo de números (OCR)
+  let streamOcr = null;
+  let intervaloOcr = null;
+  let leyendoOcr = false;
+
   const btnVerPrecio = document.getElementById('btn-ver-precio');
   const btnDataMatrix = document.getElementById('btn-datamatrix');
-  const inputOcrCamara = document.getElementById('input-ocr-camara');
   const grupoBotones = document.getElementById('grupo-botones');
   const btnAbrirCam = document.getElementById('btn-abrir-camara');
   const btnCerrarCam = document.getElementById('btn-cerrar-camara');
   const readerDiv = document.getElementById('reader');
+  const lectorNumerosDiv = document.getElementById('lector-numeros');
+  const videoOcr = document.getElementById('video-ocr');
+  const canvasOcr = document.getElementById('canvas-ocr');
+  const estadoOcr = document.getElementById('estado-ocr');
   const panelProducto = document.getElementById('panel-producto');
   const estadoProducto = document.getElementById('estado-producto');
   const inputBuscar = document.getElementById('input-buscar');
@@ -307,6 +359,7 @@
   inputBuscar.addEventListener('input', renderizarLista);
 
   async function abrirCamara() {
+    detenerEscanerNumeros();
     panelProducto.classList.add('oculto');
     readerDiv.classList.remove('oculto');
     grupoBotones.classList.add('oculto');
@@ -341,9 +394,83 @@
     grupoBotones.classList.remove('oculto');
   }
 
+  function detenerEscanerNumeros() {
+    if (intervaloOcr) {
+      clearInterval(intervaloOcr);
+      intervaloOcr = null;
+    }
+    if (streamOcr) {
+      streamOcr.getTracks().forEach(t => t.stop());
+      streamOcr = null;
+    }
+    lectorNumerosDiv.classList.add('oculto');
+    leyendoOcr = false;
+  }
+
+  async function iniciarEscanerNumeros() {
+    await cerrarCamara();
+    detenerEscanerNumeros();
+
+    panelProducto.classList.add('oculto');
+    grupoBotones.classList.add('oculto');
+    btnCerrarCam.classList.remove('oculto');
+    lectorNumerosDiv.classList.remove('oculto');
+    estadoOcr.textContent = 'Apunta el recuadro azul a los números...';
+
+    try {
+      streamOcr = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' }
+      });
+      videoOcr.srcObject = streamOcr;
+
+      intervaloOcr = setInterval(async () => {
+        if (leyendoOcr || !videoOcr.videoWidth) return;
+        leyendoOcr = true;
+
+        try {
+          const vw = videoOcr.videoWidth;
+          const vh = videoOcr.videoHeight;
+          const cw = vw * 0.75;
+          const ch = vh * 0.22;
+          const cx = (vw - cw) / 2;
+          const cy = (vh - ch) / 2;
+
+          canvasOcr.width = cw;
+          canvasOcr.height = ch;
+          const ctx = canvasOcr.getContext('2d');
+          ctx.drawImage(videoOcr, cx, cy, cw, ch, 0, 0, cw, ch);
+
+          const { data: { text } } = await Tesseract.recognize(canvasOcr, 'eng', {
+            tessedit_char_whitelist: '0123456789'
+          });
+
+          const numeros = text.match(/\d{6,}/g);
+          if (numeros && numeros.length > 0) {
+            const codigoLeido = numeros[0];
+            detenerEscanerNumeros();
+            btnCerrarCam.classList.add('oculto');
+            grupoBotones.classList.remove('oculto');
+            modoEscaneo = 'agregar';
+            await alDetectarCodigo(codigoLeido);
+          }
+        } catch (err) {
+          console.error(err);
+        } finally {
+          leyendoOcr = false;
+        }
+      }, 1200);
+    } catch (err) {
+      alert('No se pudo abrir la cámara. Asegúrate de usar HTTPS y aceptar el permiso.');
+      detenerEscanerNumeros();
+      btnCerrarCam.classList.add('oculto');
+      grupoBotones.classList.remove('oculto');
+    }
+  }
+
   async function alDetectarCodigo(codigo) {
     hacerBeep();
     await cerrarCamara();
+    detenerEscanerNumeros();
 
     codigoActual = codigo;
     panelProducto.classList.remove('oculto');
@@ -399,6 +526,7 @@
 
   async function editarProducto(codigo) {
     await cerrarCamara();
+    detenerEscanerNumeros();
     const p = productos[codigo];
     if (!p) return;
 
@@ -464,49 +592,23 @@
     }
   }
 
-  // Botón azul: toma foto y lee los números impresos debajo del código
-  btnDataMatrix.addEventListener('click', () => {
-    inputOcrCamara.value = '';
-    inputOcrCamara.click();
-  });
-
-  inputOcrCamara.addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const textoOriginal = btnDataMatrix.textContent;
-    btnDataMatrix.disabled = true;
-    btnDataMatrix.textContent = 'Leyendo números...';
-
-    try {
-      const { data: { text } } = await Tesseract.recognize(file, 'eng', {
-        tessedit_char_whitelist: '0123456789'
-      });
-
-      const numeros = text.match(/\d{5,}/g);
-      if (numeros && numeros.length > 0) {
-        modoEscaneo = 'agregar';
-        await alDetectarCodigo(numeros[0]);
-      } else {
-        const manual = prompt('No se pudo leer con claridad. Escribe los números:');
-        if (manual && manual.trim()) {
-          modoEscaneo = 'agregar';
-          await alDetectarCodigo(manual.trim());
-        }
-      }
-    } catch (err) {
-      alert('Error al leer la imagen: ' + err.message);
-    } finally {
-      btnDataMatrix.disabled = false;
-      btnDataMatrix.textContent = textoOriginal;
-    }
-  });
-
   btnVerPrecio.addEventListener('click', () => { modoEscaneo = 'verprecio'; abrirCamara(); });
   btnAbrirCam.addEventListener('click', () => { modoEscaneo = 'agregar'; abrirCamara(); });
-  btnCerrarCam.addEventListener('click', cerrarCamara);
+  btnDataMatrix.addEventListener('click', iniciarEscanerNumeros);
+  btnCerrarCam.addEventListener('click', () => {
+    cerrarCamara();
+    detenerEscanerNumeros();
+    btnCerrarCam.classList.add('oculto');
+    grupoBotones.classList.remove('oculto');
+  });
   document.getElementById('btn-guardar').addEventListener('click', guardarProducto);
-  document.getElementById('btn-escanear-otro').addEventListener('click', abrirCamara);
+  document.getElementById('btn-escanear-otro').addEventListener('click', () => {
+    if (modoEscaneo === 'numeros') {
+      iniciarEscanerNumeros();
+    } else {
+      abrirCamara();
+    }
+  });
   document.getElementById('btn-cancelar').addEventListener('click', () => panelProducto.classList.add('oculto'));
 </script>
 
