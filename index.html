@@ -203,7 +203,7 @@
       <button class="btn-ver-precio" id="btn-ver-precio">Ver precio</button>
       <button class="btn-escanear" id="btn-abrir-camara">Agregar Producto</button>
     </div>
-    <button class="btn-datamatrix" id="btn-datamatrix">Escanear números en vivo</button>
+    <button class="btn-datamatrix" id="btn-datamatrix">Escanear números / letras en vivo</button>
   </div>
 
   <button class="btn-cerrar-cam oculto" id="btn-cerrar-camara">✖ Cerrar cámara</button>
@@ -211,11 +211,11 @@
   <!-- Visor de cámara normal (códigos de barras / QR) -->
   <div id="reader" class="oculto"></div>
 
-  <!-- Visor en vivo para leer números sin tomar foto -->
+  <!-- Visor en vivo para leer números y letras sin tomar foto -->
   <div id="lector-numeros" class="oculto">
     <video id="video-ocr" autoplay playsinline></video>
     <div class="marco-ocr"></div>
-    <div id="estado-ocr">Apunta el recuadro azul a los números...</div>
+    <div id="estado-ocr">Apunta el recuadro azul al código...</div>
   </div>
   <canvas id="canvas-ocr" class="oculto"></canvas>
 
@@ -272,7 +272,7 @@
   let camaraActiva = false;
   let modoEscaneo = 'agregar';
 
-  // Variables para el escáner en vivo de números (OCR)
+  // Variables para el escáner en vivo (OCR)
   let streamOcr = null;
   let intervaloOcr = null;
   let leyendoOcr = false;
@@ -425,7 +425,7 @@
     grupoBotones.classList.add('oculto');
     btnCerrarCam.classList.remove('oculto');
     lectorNumerosDiv.classList.remove('oculto');
-    estadoOcr.textContent = 'Apunta el recuadro azul a los números...';
+    estadoOcr.textContent = 'Apunta el recuadro azul al código...';
 
     try {
       streamOcr = await navigator.mediaDevices.getUserMedia({
@@ -456,19 +456,20 @@
           const ctx = canvasOcr.getContext('2d');
           ctx.drawImage(videoOcr, cx, cy, cw, ch, 0, 0, cw, ch);
 
+          // Lee cualquier número (corto o largo), letras, guiones y puntos
           const { data: { text } } = await Tesseract.recognize(canvasOcr, 'eng', {
-            tessedit_char_whitelist: '0123456789'
+            tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-.'
           });
 
-          const numeros = text.match(/\d{6,}/g);
-          if (numeros && numeros.length > 0) {
-            const codigoLeido = numeros[0];
+          const codigos = text.match(/[A-Za-z0-9.-]{3,}/g);
+          if (codigos && codigos.length > 0) {
+            const codigoLeido = codigos[0].toUpperCase();
             detenerEscanerNumeros();
             btnCerrarCam.classList.add('oculto');
             grupoBotones.classList.remove('oculto');
             await alDetectarCodigo(codigoLeido);
           } else {
-            estadoOcr.textContent = 'Apunta el recuadro azul a los números...';
+            estadoOcr.textContent = 'Apunta el recuadro azul al código...';
           }
         } catch (err) {
           estadoOcr.textContent = 'Error OCR: ' + err.message;
