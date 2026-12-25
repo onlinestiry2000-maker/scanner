@@ -116,8 +116,8 @@
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      width: 75%;
-      height: 55px;
+      width: 80%;
+      height: 60px;
       border: 3px solid #2563eb;
       border-radius: 8px;
       box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
@@ -360,6 +360,9 @@
 
   async function abrirCamara() {
     detenerEscanerNumeros();
+    await cerrarCamara();
+    await new Promise(r => setTimeout(r, 300));
+
     panelProducto.classList.add('oculto');
     readerDiv.classList.remove('oculto');
     grupoBotones.classList.add('oculto');
@@ -386,7 +389,10 @@
 
   async function cerrarCamara() {
     if (scanner && camaraActiva) {
-      try { await scanner.stop(); } catch (e) {}
+      try {
+        await scanner.stop();
+        await scanner.clear();
+      } catch (e) {}
       camaraActiva = false;
     }
     readerDiv.classList.add('oculto');
@@ -411,6 +417,10 @@
     await cerrarCamara();
     detenerEscanerNumeros();
 
+    // Pausa breve para que el celular libere la cámara por completo
+    await new Promise(r => setTimeout(r, 300));
+
+    modoEscaneo = 'numeros';
     panelProducto.classList.add('oculto');
     grupoBotones.classList.add('oculto');
     btnCerrarCam.classList.remove('oculto');
@@ -419,19 +429,25 @@
 
     try {
       streamOcr = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' }
+        video: {
+          facingMode: 'environment',
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
       });
       videoOcr.srcObject = streamOcr;
+      await videoOcr.play();
 
       intervaloOcr = setInterval(async () => {
         if (leyendoOcr || !videoOcr.videoWidth) return;
         leyendoOcr = true;
+        estadoOcr.textContent = 'Leyendo... mantén firme';
 
         try {
           const vw = videoOcr.videoWidth;
           const vh = videoOcr.videoHeight;
-          const cw = vw * 0.75;
-          const ch = vh * 0.22;
+          const cw = vw * 0.80;
+          const ch = vh * 0.25;
           const cx = (vw - cw) / 2;
           const cy = (vh - ch) / 2;
 
@@ -450,17 +466,18 @@
             detenerEscanerNumeros();
             btnCerrarCam.classList.add('oculto');
             grupoBotones.classList.remove('oculto');
-            modoEscaneo = 'agregar';
             await alDetectarCodigo(codigoLeido);
+          } else {
+            estadoOcr.textContent = 'Apunta el recuadro azul a los números...';
           }
         } catch (err) {
-          console.error(err);
+          estadoOcr.textContent = 'Error OCR: ' + err.message;
         } finally {
           leyendoOcr = false;
         }
-      }, 1200);
+      }, 1400);
     } catch (err) {
-      alert('No se pudo abrir la cámara. Asegúrate de usar HTTPS y aceptar el permiso.');
+      alert('No se pudo abrir la cámara: ' + err.message);
       detenerEscanerNumeros();
       btnCerrarCam.classList.add('oculto');
       grupoBotones.classList.remove('oculto');
